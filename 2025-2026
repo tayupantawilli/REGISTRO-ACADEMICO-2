@@ -1,0 +1,130 @@
+import streamlit as st
+import pandas as pd
+import io
+from datetime import date
+
+# ==========================================
+# CONFIGURACIÓN DE LA PÁGINA Y PORTADA
+# ==========================================
+st.set_page_config(page_title="Registro Docente - Carlos Cisneros", layout="wide")
+
+# Datos de la portada
+INSTITUCION = "UNIDAD EDUCATIVA CARLOS CISNEROS"
+DOCENTE = "Ing. William Tayupanta"
+ANIO_LECTIVO = "2025 - 2026"
+FIGURA_PROFESIONAL = "INSTALACIONES ELECTRICAS Y AUTOMATIZACION"
+
+st.markdown(f"<h1 style='text-align: center; color: #1f77b4;'>{INSTITUCION}</h1>", unsafe_allow_html=True)
+st.markdown(f"<h3 style='text-align: center;'>Docente: {DOCENTE}</h3>", unsafe_allow_html=True)
+st.markdown(f"<h4 style='text-align: center;'>Año Lectivo: {ANIO_LECTIVO}</h4>", unsafe_allow_html=True)
+st.markdown(f"<h4 style='text-align: center; color: #ff7f0e;'>Figura Profesional: {FIGURA_PROFESIONAL}</h4>", unsafe_allow_html=True)
+st.divider()
+
+# ==========================================
+# DATOS SIMULADOS (Para el ejemplo)
+# ==========================================
+CURSOS = ["Curso 1", "Curso 2", "Curso 3", "Curso 4", "Curso 5", "Curso 6"]
+estudiantes_mock = ["Alvarez Juan", "Brito Maria", "Caceres Luis", "Diaz Ana", "Espinosa Carlos"]
+
+# Inicializar variables de estado para mantener datos en la sesión
+if 'asistencia' not in st.session_state:
+    st.session_state.asistencia = pd.DataFrame({'Estudiante': estudiantes_mock, 'Asistió': [False]*5})
+if 'calificaciones' not in st.session_state:
+    st.session_state.calificaciones = pd.DataFrame({
+        'Estudiante': estudiantes_mock, 
+        'Tareas en Clase': [0.0]*5, 
+        'Tareas en Grupo': [0.0]*5, 
+        'Examen': [0.0]*5
+    })
+
+# ==========================================
+# NAVEGACIÓN Y MENÚ
+# ==========================================
+st.sidebar.title("Menú de Navegación")
+curso_seleccionado = st.sidebar.selectbox("Seleccione el Curso", CURSOS)
+seccion_seleccionada = st.sidebar.radio("Ir a:", ["Asistencia", "Calificaciones", "Registro de Tareas", "Exportar a Excel"])
+
+st.header(f"Gestión de {curso_seleccionado}")
+
+# ==========================================
+# SECCIÓN 1: ASISTENCIA
+# ==========================================
+if seccion_seleccionada == "Asistencia":
+    st.subheader(f"Registro de Asistencia - {date.today()}")
+    st.write("Marque la casilla si el estudiante está presente:")
+    
+    # Editor de datos interactivo (Ideal para iPad)
+    edit_asistencia = st.data_editor(
+        st.session_state.asistencia,
+        column_config={"Asistió": st.column_config.CheckboxColumn("Presente", default=False)},
+        disabled=["Estudiante"],
+        hide_index=True,
+        use_container_width=True
+    )
+    if st.button("Guardar Asistencia"):
+        st.session_state.asistencia = edit_asistencia
+        st.success("Asistencia guardada correctamente.")
+
+# ==========================================
+# SECCIÓN 2: CALIFICACIONES
+# ==========================================
+elif seccion_seleccionada == "Calificaciones":
+    st.subheader("Registro de Calificaciones")
+    st.info("Ingrese las notas sobre 10. El promedio final se calculará al exportar.")
+    
+    edit_calificaciones = st.data_editor(
+        st.session_state.calificaciones,
+        column_config={
+            "Tareas en Clase": st.column_config.NumberColumn(min_value=0.0, max_value=10.0, step=0.1),
+            "Tareas en Grupo": st.column_config.NumberColumn(min_value=0.0, max_value=10.0, step=0.1),
+            "Examen": st.column_config.NumberColumn(min_value=0.0, max_value=10.0, step=0.1),
+        },
+        disabled=["Estudiante"],
+        hide_index=True,
+        use_container_width=True
+    )
+    if st.button("Guardar Calificaciones"):
+        st.session_state.calificaciones = edit_calificaciones
+        st.success("Calificaciones guardadas correctamente.")
+
+# ==========================================
+# SECCIÓN 3: REGISTRO DE TAREAS
+# ==========================================
+elif seccion_seleccionada == "Registro de Tareas":
+    st.subheader("Planificación de Tareas para la siguiente clase")
+    fecha_entrega = st.date_input("Fecha de entrega")
+    descripcion_tarea = st.text_area("Descripción de la tarea a enviar:")
+    
+    if st.button("Registrar Tarea"):
+        if descripcion_tarea:
+            st.success(f"Tarea registrada para {curso_seleccionado}. Fecha de entrega: {fecha_entrega}")
+            # Aquí se conectaría a la base de datos para guardar el historial
+        else:
+            st.warning("Por favor, escriba la descripción de la tarea.")
+
+# ==========================================
+# SECCIÓN 4: EXPORTAR A EXCEL
+# ==========================================
+elif seccion_seleccionada == "Exportar a Excel":
+    st.subheader("Exportar Reportes")
+    st.write("Descargue la información actual en formato .xlsx para sus respaldos físicos o digitales.")
+    
+    # Preparar el Excel en memoria
+    output = io.BytesIO()
+    
+    # Calcular promedio final antes de exportar (Ejemplo de recomendación aplicada)
+    df_export = st.session_state.calificaciones.copy()
+    df_export['Promedio Final'] = (df_export['Tareas en Clase'] * 0.3) + (df_export['Tareas en Grupo'] * 0.3) + (df_export['Examen'] * 0.4)
+    
+    with pd.ExcelWriter(output, engine='openpyxl') as writer:
+        st.session_state.asistencia.to_excel(writer, index=False, sheet_name='Asistencia')
+        df_export.to_excel(writer, index=False, sheet_name='Calificaciones')
+    
+    excel_data = output.getvalue()
+    
+    st.download_button(
+        label="📥 Descargar Reporte en Excel",
+        data=excel_data,
+        file_name=f"Reporte_{curso_seleccionado}_{date.today()}.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
